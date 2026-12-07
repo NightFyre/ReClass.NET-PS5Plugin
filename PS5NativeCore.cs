@@ -27,8 +27,8 @@ namespace PS5Plugin
 				var info = new EnumerateProcessData
 				{
 					Id = new IntPtr(process.Pid),
-					Name = process.Name,
-					Path = $"PS5\\{process.Pid}\\{process.Name}"
+					Name = process.DisplayName,
+					Path = $"PS5\\{process.Pid}\\{process.DisplayName}"
 				};
 				callbackProcess(ref info);
 			}
@@ -125,5 +125,20 @@ namespace PS5Plugin
 		public void HandleDebugEvent(ref DebugEvent evt) { }
 		public bool SetHardwareBreakpoint(IntPtr id, IntPtr address, HardwareBreakpointRegister register,
 			HardwareBreakpointTrigger trigger, HardwareBreakpointSize size, bool set) => false;
+
+#if TETZKAT_RECLASS
+		public int ConnectServer(string ip, short port)
+		{
+			// The fork's NetworkingForm treats 2 as connection failure.
+			log("Use PS5Debug → Connect… to connect to a console.", true);
+			return 2;
+		}
+
+		public bool OpenDumpFile(IntPtr dumpFilePath)
+		{
+			log("Disconnect from PS5Debug before opening a local dump.", true);
+			return false;
+		}
+#endif
 	}
 }

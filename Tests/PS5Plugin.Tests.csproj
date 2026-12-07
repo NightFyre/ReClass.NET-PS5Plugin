@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework Condition="'$(HostIntegration)' != 'true'">net8.0</TargetFramework>
-    <TargetFramework Condition="'$(HostIntegration)' == 'true'">net472</TargetFramework>
+    <TargetFramework Condition="'$(HostIntegration)' != 'true'">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(HostIntegration)' == 'true' and '$(ReClassHost)' == 'Tetzkat'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(HostIntegration)' == 'true' and '$(ReClassHost)' == 'Legacy'">net472</TargetFramework>
+    <UseWindowsForms Condition="'$(HostIntegration)' == 'true' and '$(ReClassHost)' == 'Tetzkat'">true</UseWindowsForms>
+    <DefineConstants Condition="'$(HostIntegration)' == 'true'">$(DefineConstants);PS5_HOST_INTEGRATION</DefineConstants>
     <LangVersion>8.0</LangVersion>
   </PropertyGroup>
   <ItemGroup>
@@ -10,13 +13,12 @@
     <Compile Include="../PS5Session.cs" Link="Plugin/PS5Session.cs" />
     <Compile Include="../RemoteMemoryMap.cs" Link="Plugin/RemoteMemoryMap.cs" />
     <Compile Include="../PS5NativeCore.cs" Link="Plugin/PS5NativeCore.cs" />
-    <Reference Include="ReClass.NET">
-      <HintPath>$(ReClassNetPath)</HintPath>
+    <Reference Include="$(ReClassNetPath)">
       <Private>true</Private>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(HostIntegration)' == 'true'">
-    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Windows.Forms" Condition="'$(ReClassHost)' == 'Legacy'" />
     <None Include="$([System.IO.Path]::GetDirectoryName('$(ReClassNetPath)'))/NativeCore.dll"
           Link="NativeCore.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

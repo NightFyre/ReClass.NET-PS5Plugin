@@ -29,6 +29,7 @@ namespace PS5Plugin.Tests
 
 		public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 		public volatile int Pid = 135;
+		public string ProcessName = "eboot.bin";
 		public volatile int Reads;
 		public volatile int Writes;
 		public volatile bool Rebase;
@@ -73,7 +74,7 @@ namespace PS5Plugin.Tests
 								Send(stream, BitConverter.GetBytes(pid == 0 ? 0 : 1));
 								if (pid != 0)
 								{
-									Send(stream, Name("eboot.bin"));
+									Send(stream, Name(ProcessName));
 									Send(stream, BitConverter.GetBytes(pid));
 								}
 								break;

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using PS5Plugin.Forms;
 using ReClassNET.Logger;
@@ -39,9 +40,10 @@ namespace PS5Plugin
 
 			connect = new ToolStripMenuItem("Connect…", null, Connect);
 			disconnect = new ToolStripMenuItem("Disconnect", null, Disconnect);
+			var checkProcesses = new ToolStripMenuItem("Check process list…", null, CheckProcesses);
 			writes = new ToolStripMenuItem("Enable writes for attached process", null, ToggleWrites);
 			menu = new ToolStripMenuItem("PS5Debug");
-			menu.DropDownItems.AddRange(new ToolStripItem[] { connect, disconnect, new ToolStripSeparator(), writes });
+			menu.DropDownItems.AddRange(new ToolStripItem[] { connect, disconnect, checkProcesses, new ToolStripSeparator(), writes });
 			menu.DropDownOpening += RefreshMenu;
 			host.MainWindow.MainMenu.Items.Add(menu);
 			return true;
@@ -95,6 +97,26 @@ namespace PS5Plugin
 			}
 			session.Disconnect();
 			Log("Disconnected.", false);
+		}
+
+		private async void CheckProcesses(object sender, EventArgs e)
+		{
+			var item = (ToolStripMenuItem)sender;
+			item.Enabled = false;
+			try
+			{
+				var result = await Task.Run(session.DescribeProcessList);
+				if (host != null)
+				{
+					string endpoint = string.IsNullOrEmpty(address) ? string.Empty : $"Configured endpoint {address}:{port}\n";
+					MessageBox.Show(host.MainWindow, endpoint + $"Active provider {host.Process.CoreFunctions.CurrentFunctionsProvider}\n\n" + result,
+						"PS5Debug process list", MessageBoxButtons.OK, MessageBoxIcon.Information);
+				}
+			}
+			finally
+			{
+				item.Enabled = true;
+			}
 		}
 
 		private void ToggleWrites(object sender, EventArgs e)
@@ -186,9 +208,30 @@ namespace PS5Plugin
 
 		public override void Terminate()
 		{
-			session?.Dispose();
-			menu?.Dispose();
-			host = null;
+			try
+			{
+#if TETZKAT_RECLASS
+				if (host != null)
+				{
+					var functions = host.Process.CoreFunctions;
+					if (ProviderActive)
+					{
+						host.Process.Close();
+						host.Process.UpdateProcessInformations();
+						functions.SetActiveFunctionsProvider(DefaultProvider);
+					}
+					// The fork's source exposes this method, but the v1.4.0.0 release DLL does not.
+					var unregister = functions.GetType().GetMethod("UnregisterFunctions", new[] { typeof(string) });
+					unregister?.Invoke(functions, new object[] { Provider });
+				}
+#endif
+			}
+			finally
+			{
+				session?.Dispose();
+				menu?.Dispose();
+				host = null;
+			}
 		}
 	}
 }

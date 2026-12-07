@@ -16,6 +16,7 @@ namespace PS5Plugin
 
 		public int Pid { get; }
 		public string Name { get; }
+		public string DisplayName => string.IsNullOrWhiteSpace(Name) ? $"PID {Pid} (unnamed)" : Name;
 	}
 
 	internal sealed class MemoryRegion
@@ -70,6 +71,7 @@ namespace PS5Plugin
 		private readonly byte[] request = new byte[28];
 		private readonly byte[] word = new byte[4];
 		private readonly int timeout;
+		private int transactionLimit;
 		private bool disposed;
 
 		private PS5DebugClient(TcpClient socket, int timeout)
@@ -81,7 +83,7 @@ namespace PS5Plugin
 
 		public string Version { get; private set; }
 
-		public static PS5DebugClient Connect(string host, int port, int timeout = 1800)
+		public static PS5DebugClient Connect(string host, int port, int timeout = 1800, int connectTimeout = 6000)
 		{
 			var tcp = new TcpClient { NoDelay = true };
 			try
@@ -89,7 +91,7 @@ namespace PS5Plugin
 				var operation = tcp.BeginConnect(host, port, null, null);
 				using (var completed = operation.AsyncWaitHandle)
 				{
-					if (!completed.WaitOne(timeout))
+					if (!completed.WaitOne(connectTimeout))
 					{
 						throw new IOException("Timed out connecting to PS5Debug.");
 					}
@@ -106,7 +108,7 @@ namespace PS5Plugin
 						throw new InvalidDataException("The endpoint returned an invalid PS5Debug protocol version.");
 					}
 					return version;
-				});
+				}, connectTimeout);
 				return client;
 			}
 			catch
@@ -116,7 +118,7 @@ namespace PS5Plugin
 			}
 		}
 
-		public RemoteProcessEntry[] ListProcesses()
+		public RemoteProcessEntry[] ListProcesses(bool discovery = true)
 		{
 			return Exchange(() =>
 			{
@@ -129,7 +131,7 @@ namespace PS5Plugin
 					entries[i] = new RemoteProcessEntry(BitConverter.ToInt32(data, offset + 32), ReadName(data, offset));
 				}
 				return entries;
-			});
+			}, discovery ? 6000 : 0);
 		}
 
 		public MemoryRegion[] GetMaps(int pid)
@@ -181,7 +183,7 @@ namespace PS5Plugin
 			});
 		}
 
-		private T Exchange<T>(Func<T> action)
+		private T Exchange<T>(Func<T> action, int timeLimit = 0)
 		{
 			lock (sync)
 			{
@@ -189,6 +191,7 @@ namespace PS5Plugin
 				{
 					throw new IOException("The PS5Debug command socket is closed.");
 				}
+				transactionLimit = timeLimit == 0 ? timeout : timeLimit;
 				transaction.Restart();
 				try
 				{
@@ -236,7 +239,7 @@ namespace PS5Plugin
 
 		private int TimeRemaining()
 		{
-			int remaining = timeout - (int)transaction.ElapsedMilliseconds;
+			int remaining = transactionLimit - (int)transaction.ElapsedMilliseconds;
 			if (remaining <= 0)
 			{
 				throw new IOException("The PS5Debug command timed out.");

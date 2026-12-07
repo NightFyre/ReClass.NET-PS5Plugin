@@ -12,7 +12,7 @@ namespace PS5Plugin.Tests
 	{
 		private static int Main(string[] args)
 		{
-			var tests = new Action[] { NativeAdapterAndPointerTraversal, WritesRequireOptIn, RemoteFailures,
+			var tests = new Action[] { NativeAdapterAndPointerTraversal, UnnamedProcessesRemainSelectable, WritesRequireOptIn, RemoteFailures,
 				ProcessRestart, ConnectionLoss, TimeoutClosesConnection, MalformedReply, ConcurrentReads };
 			try
 			{
@@ -21,18 +21,22 @@ namespace PS5Plugin.Tests
 					test();
 					Console.WriteLine($"PASS {test.Method.Name}");
 				}
+#if TETZKAT_RECLASS
+				ForkAddressExpressions();
+				Console.WriteLine("PASS Tetzkat module expressions and pointer chains");
+#endif
 				if (args.Length > 0)
 				{
 					var version = FileVersionInfo.GetVersionInfo(args[0]);
 					Require(version.ProductName == "ReClass.NET Plugin", "Loader product metadata");
 					Console.WriteLine("PASS Loader product metadata");
-#if NETFRAMEWORK
+#if PS5_HOST_INTEGRATION
 					var plugin = System.Reflection.Assembly.LoadFrom(args[0]).GetType("PS5Plugin.PS5PluginExt", true);
 					Require(typeof(ReClassNET.Plugins.Plugin).IsAssignableFrom(plugin), "Loader entry point in the built DLL");
 					Console.WriteLine("PASS Loader entry point");
 #endif
 				}
-#if NETFRAMEWORK
+#if PS5_HOST_INTEGRATION
 				ReClassHostExpressions();
 				Console.WriteLine("PASS ReClass.NET host address expressions");
 #endif
@@ -43,6 +47,40 @@ namespace PS5Plugin.Tests
 				Console.Error.WriteLine(ex);
 				return 1;
 			}
+		}
+
+#if TETZKAT_RECLASS
+		private static void ForkAddressExpressions()
+		{
+			using var mock = new MockPS5Debug();
+			using var session = Connect(mock);
+			ICoreProcessFunctions native = Adapter(session);
+			var handle = native.OpenRemoteProcess(new IntPtr(mock.Pid), ProcessAccess.Read);
+			var reader = new ForkProcessReader(native, handle);
+			var moduleAddress = ReClassNET.AddressParser.Parser.Parse("<eboot.bin> + 0x20");
+			var chain = ReClassNET.AddressParser.Parser.Parse("[[<eboot.bin> + 0x20] + 0x18] + 0x28");
+			Require(ReClassNET.AddressParser.DynamicCompiler.CompileExpression(moduleAddress)(reader) == Ptr(MockPS5Debug.ImageBase + 0x20),
+				"Fork resolves the module-relative expression");
+			Require(ReClassNET.AddressParser.DynamicCompiler.CompileExpression(chain)(reader) == Ptr(MockPS5Debug.Heap + 0x128),
+				"Fork reads two native 64-bit pointers");
+			Require(native.ConnectServer("127.0.0.1", 744) == 2 && !native.OpenDumpFile(IntPtr.Zero) &&
+				native.IsProcessValid(handle), "Fork-only commands leave the memory attachment intact");
+		}
+#endif
+
+		private static void UnnamedProcessesRemainSelectable()
+		{
+			using var mock = new MockPS5Debug { ProcessName = string.Empty };
+			using var session = Connect(mock);
+			var native = Adapter(session);
+			var process = new EnumerateProcessData();
+			native.EnumerateProcesses((ref EnumerateProcessData entry) => process = entry);
+			Require(process.Id.ToInt64() == mock.Pid && process.Name == $"PID {mock.Pid} (unnamed)",
+				"Keep records that have a valid PID but no name");
+			Require(session.DescribeProcessList().Contains("including 1 unnamed"), "Diagnose missing payload names");
+			Require(native.OpenRemoteProcess(process.Id, ProcessAccess.Full) != IntPtr.Zero, "Attach by the unnamed process's PID");
+			mock.Pid = 0;
+			Require(session.DescribeProcessList().Contains("returned 0 process records"), "Distinguish empty payload replies");
 		}
 
 		private static PS5Session Connect(MockPS5Debug mock, int timeout = 1800)
@@ -206,7 +244,7 @@ namespace PS5Plugin.Tests
 			Require(mock.Reads == 24, "All concurrent requests were served");
 		}
 
-#if NETFRAMEWORK
+#if PS5_HOST_INTEGRATION
 		private static void ReClassHostExpressions()
 		{
 			using var mock = new MockPS5Debug();

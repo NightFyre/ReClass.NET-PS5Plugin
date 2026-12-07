@@ -1,17 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFramework Condition="'$(ReClassHost)' == 'Tetzkat'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(ReClassHost)' != 'Tetzkat'">net472</TargetFramework>
+    <UseWindowsForms Condition="'$(ReClassHost)' == 'Tetzkat'">true</UseWindowsForms>
     <AssemblyName>PS5Plugin</AssemblyName>
     <RootNamespace>PS5Plugin</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <LangVersion>7.3</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Tests/**/*.cs" />
-    <Reference Include="ReClass.NET">
-      <HintPath>$(ReClassNetPath)</HintPath>
+    <Reference Include="$(ReClassNetPath)">
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(ReClassHost)' == 'Legacy'">
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>

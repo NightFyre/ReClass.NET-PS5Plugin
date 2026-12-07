@@ -2,9 +2,14 @@
   <PropertyGroup>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <ReClassNetPath Condition="'$(ReClassNetPath)' == ''">$(MSBuildThisFileDirectory)Dependencies/ReClass.NET.exe</ReClassNetPath>
+    <ReClassHost Condition="'$(ReClassHost)' == ''">Tetzkat</ReClassHost>
+    <EnableWindowsTargeting Condition="'$(ReClassHost)' == 'Tetzkat'">true</EnableWindowsTargeting>
+    <DefineConstants Condition="'$(ReClassHost)' == 'Tetzkat'">$(DefineConstants);TETZKAT_RECLASS</DefineConstants>
+    <ReClassNetPath Condition="'$(ReClassNetPath)' == '' and '$(ReClassHost)' == 'Tetzkat'">$(MSBuildThisFileDirectory)Dependencies/Tetzkat/ReClass.NET.dll</ReClassNetPath>
+    <ReClassNetPath Condition="'$(ReClassNetPath)' == '' and '$(ReClassHost)' == 'Legacy'">$(MSBuildThisFileDirectory)Dependencies/ReClass.NET.exe</ReClassNetPath>
   </PropertyGroup>
-  <Target Name="CheckReClassNetPath" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="!Exists('$(ReClassNetPath)')" Text="Set ReClassNetPath to the absolute path of the ReClass.NET v1.2 x64 ReClass.NET.exe. See README.md." />
+  <Target Name="CheckReClassNetPath" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(ReClassHost)' != 'Tetzkat' and '$(ReClassHost)' != 'Legacy'" Text="ReClassHost must be Tetzkat or Legacy." />
+    <Error Condition="!Exists('$(ReClassNetPath)')" Text="Set ReClassNetPath to the absolute path of the x64 managed assembly for ReClassHost=$(ReClassHost). See README.md." />
   </Target>
 </Project>

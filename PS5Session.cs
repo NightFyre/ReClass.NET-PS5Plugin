@@ -19,6 +19,7 @@ namespace PS5Plugin
 		private long lastMap;
 		private long lastCheck;
 		private long lastReadError = -5000;
+		private string lastError;
 		private bool writes;
 		private bool disposed;
 
@@ -70,7 +71,36 @@ namespace PS5Plugin
 			lock (sync)
 			{
 				return Run("Process enumeration", Array.Empty<RemoteProcessEntry>(), client =>
-					client.ListProcesses().Where(p => p.Pid > 0 && p.Name.Length != 0).ToArray());
+				{
+					var entries = client.ListProcesses().Where(p => p.Pid > 0).ToArray();
+					if (entries.Length == 0)
+					{
+						log("PS5Debug returned no positive process IDs. Check the same endpoint in PS5 Debug Studio.", true);
+					}
+					return entries;
+				});
+			}
+		}
+
+		public string DescribeProcessList()
+		{
+			lock (sync)
+			{
+				if (client == null)
+				{
+					return lastError ?? "Disconnected. Use PS5Debug → Connect… first.";
+				}
+				return Run("Process enumeration", (string)null, connection =>
+				{
+					var entries = connection.ListProcesses();
+					var usable = entries.Where(p => p.Pid > 0).ToArray();
+					var examples = usable.OrderByDescending(p => string.Equals(p.Name, "eboot.bin",
+							StringComparison.OrdinalIgnoreCase)).Take(8).Select(p => $"[{p.Pid}] {p.DisplayName}");
+					int unnamed = usable.Count(p => string.IsNullOrWhiteSpace(p.Name));
+					return $"Protocol {connection.Version} returned {entries.Length} process records. " +
+					       $"{usable.Length} have a positive PID, including {unnamed} unnamed.\n\n" +
+					       string.Join("\n", examples);
+				}) ?? lastError;
 			}
 		}
 
@@ -87,7 +117,7 @@ namespace PS5Plugin
 						log($"PID {pid.ToInt64()} is no longer available.", true);
 						return IntPtr.Zero;
 					}
-					var initialMap = new RemoteMemoryMap(entry.Name, client.GetMaps(entry.Pid));
+					var initialMap = new RemoteMemoryMap(entry.DisplayName, client.GetMaps(entry.Pid));
 					if (initialMap.Regions.Length == 0)
 					{
 						log($"PID {entry.Pid} has no accessible user-space memory map.", true);
@@ -97,7 +127,7 @@ namespace PS5Plugin
 					target = entry;
 					map = initialMap;
 					lastMap = lastCheck = clock.ElapsedMilliseconds;
-					log($"Attached to {entry.Name} (PID {entry.Pid}, {map.Regions.Length} regions).", false);
+					log($"Attached to {entry.DisplayName} (PID {entry.Pid}, {map.Regions.Length} regions).", false);
 					return handle;
 				});
 			}
@@ -115,7 +145,7 @@ namespace PS5Plugin
 				{
 					return true;
 				}
-				if (Run("Process validation", false, client => client.ListProcesses().Any(p =>
+				if (Run("Process validation", false, client => client.ListProcesses(false).Any(p =>
 					p.Pid == target.Pid && string.Equals(p.Name, target.Name, StringComparison.Ordinal))))
 				{
 					lastCheck = clock.ElapsedMilliseconds;
@@ -150,7 +180,7 @@ namespace PS5Plugin
 				{
 					return null;
 				}
-				processName = target.Name;
+				processName = target.DisplayName;
 				return map;
 			}
 		}
@@ -224,7 +254,7 @@ namespace PS5Plugin
 			}
 			lastMap = clock.ElapsedMilliseconds;
 			var updated = Run<RemoteMemoryMap>("Memory map", null,
-				client => new RemoteMemoryMap(target.Name, client.GetMaps(target.Pid)));
+				client => new RemoteMemoryMap(target.DisplayName, client.GetMaps(target.Pid)));
 			if (updated == null || updated.Regions.Length == 0)
 			{
 				if (target != null)
@@ -265,16 +295,18 @@ namespace PS5Plugin
 			}
 			catch (PS5CommandException ex)
 			{
+				lastError = $"{operation} failed. {ex.Message}";
 				if (!throttle || clock.ElapsedMilliseconds - lastReadError >= 5000)
 				{
 					lastReadError = clock.ElapsedMilliseconds;
-					log($"{operation} failed. {ex.Message}", true);
+					log(lastError, true);
 				}
 			}
 			catch (Exception ex) when (ex is IOException || ex is SocketException || ex is InvalidDataException)
 			{
 				Disconnect();
-				log($"{operation} lost the PS5Debug connection. {ex.Message} Reconnect and reattach.", true);
+				lastError = $"{operation} lost the PS5Debug connection. {ex.Message} Reconnect and reattach.";
+				log(lastError, true);
 			}
 			return fallback;
 		}
@@ -299,6 +331,7 @@ namespace PS5Plugin
 				Detach();
 				client?.Dispose();
 				client = null;
+				lastError = null;
 			}
 		}
 
