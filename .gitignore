@@ -1,0 +1,7 @@
+.vs/
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+Dependencies/
+*.user
+*.suo

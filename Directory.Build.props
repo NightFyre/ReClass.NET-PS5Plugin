@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <ReClassNetPath Condition="'$(ReClassNetPath)' == ''">$(MSBuildThisFileDirectory)Dependencies/ReClass.NET.exe</ReClassNetPath>
+  </PropertyGroup>
+  <Target Name="CheckReClassNetPath" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ReClassNetPath)')" Text="Set ReClassNetPath to the absolute path of the ReClass.NET v1.2 x64 ReClass.NET.exe. See README.md." />
+  </Target>
+</Project>
