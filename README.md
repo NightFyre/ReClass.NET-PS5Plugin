@@ -2,6 +2,8 @@
 
 Inspect live PS5 user-process memory in **ReClass.NET v1.2 x64** using a running PS5Debug command service. The plugin supplies the process list, memory map, modules and bytes through ReClass.NET's native provider interface. Classes, pointer nodes, nested structures, projects and code generation use the host's built-in support.
 
+<img width="1408" height="1040" alt="image" src="https://github.com/user-attachments/assets/a92d9ae3-8807-443a-b6dc-1106e5aba48e" />
+
 ## Install
 
 1. Extract [ReClass.NET v1.2](https://github.com/ReClassNET/ReClass.NET/releases/tag/v1.2) and open its `x64` directory.
